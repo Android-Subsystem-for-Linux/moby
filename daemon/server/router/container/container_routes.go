@@ -647,7 +647,7 @@ func (c *containerRouter) postContainersCreate(ctx context.Context, w http.Respo
 			}
 		}
 
-		if runtime.GOOS == "linux" {
+		if runtime.GOOS == "linux" || runtime.GOOS == "android" {
 			// ConsoleSize is not respected by Linux daemon before API 1.42
 			hostConfig.ConsoleSize = [2]uint{0, 0}
 		}

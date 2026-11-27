@@ -631,7 +631,7 @@ const maxHostnameLen = 64
 // verifyPlatformContainerSettings performs platform-specific validation of the
 // hostconfig and config structures.
 func verifyPlatformContainerSettings(daemon *Daemon, daemonCfg *configStore, hostConfig *containertypes.HostConfig, config *containertypes.Config, update bool) (warnings []string, _ error) {
-	if runtime.GOOS == "linux" && config != nil && len(config.Hostname) > maxHostnameLen {
+	if (runtime.GOOS == "linux" || runtime.GOOS == "android") && config != nil && len(config.Hostname) > maxHostnameLen {
 		return warnings, errors.Errorf("hostname %q is too long (maximum %d bytes)", config.Hostname, maxHostnameLen)
 	}
 
