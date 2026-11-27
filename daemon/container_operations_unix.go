@@ -268,11 +268,7 @@ func (daemon *Daemon) setupIPCDirs(ctr *container.Container) error {
 				return err
 			}
 
-			shmproperty := "mode=1777,size=" + strconv.FormatInt(ctr.HostConfig.ShmSize, 10)
-			if err := unix.Mount("shm", shmPath, "tmpfs", uintptr(unix.MS_NOEXEC|unix.MS_NOSUID|unix.MS_NODEV), label.FormatMountLabel(shmproperty, ctr.GetMountLabel())); err != nil {
-				return fmt.Errorf("mounting shm tmpfs: %s", err)
-			}
-			if err := os.Chown(shmPath, uid, gid); err != nil {
+			if err := mountShm(shmPath, ctr.HostConfig.ShmSize, ctr.GetMountLabel(), uid, gid); err != nil {
 				return err
 			}
 			ctr.ShmPath = shmPath
