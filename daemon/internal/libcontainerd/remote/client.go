@@ -28,6 +28,7 @@ import (
 	"github.com/containerd/typeurl/v2"
 	"github.com/moby/moby/v2/daemon/internal/libcontainerd/queue"
 	libcontainerdtypes "github.com/moby/moby/v2/daemon/internal/libcontainerd/types"
+	"github.com/moby/moby/v2/daemon/internal/stringid"
 	"github.com/moby/moby/v2/errdefs"
 	"github.com/moby/moby/v2/pkg/ioutils"
 	"github.com/opencontainers/go-digest"
@@ -154,14 +155,18 @@ func (c *container) NewTask(ctx context.Context, checkpointDir string, withStdin
 	if checkpointDir != "" {
 		// write checkpoint to the content store
 		tar := archive.Diff(ctx, "", checkpointDir)
-		var err error
-		checkpoint, err = c.client.writeContent(ctx, c8dimages.MediaTypeContainerd1Checkpoint, checkpointDir, tar)
-		// remove the checkpoint when we're done
+		checkpointRef := checkpointDir + "-" + stringid.GenerateRandomID()
+		var (
+			created bool
+			err     error
+		)
+		checkpoint, created, err = c.client.writeContent(ctx, c8dimages.MediaTypeContainerd1Checkpoint, checkpointRef, tar)
+		// remove the checkpoint when we're done if this call created it
 		defer func() {
-			if checkpoint != nil {
+			if checkpoint != nil && created {
 				if err := c.client.client.ContentStore().Delete(ctx, digest.Digest(checkpoint.Digest)); err != nil {
 					c.client.logger.WithError(err).WithFields(log.Fields{
-						"ref":    checkpointDir,
+						"ref":    checkpointRef,
 						"digest": checkpoint.Digest,
 					}).Warnf("failed to delete temporary checkpoint entry")
 				}
@@ -699,27 +704,48 @@ func (c *client) processEventStream(ctx context.Context, ns string) {
 	}
 }
 
-func (c *client) writeContent(ctx context.Context, mediaType, ref string, r io.Reader) (*types.Descriptor, error) {
+func (c *client) writeContent(ctx context.Context, mediaType, ref string, r io.Reader) (*types.Descriptor, bool, error) {
 	writer, err := c.client.ContentStore().Writer(ctx, content.WithRef(ref))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	defer writer.Close()
+	committed := false
+	defer func() {
+		_ = writer.Close()
+		if !committed {
+			_ = c.client.ContentStore().Abort(context.WithoutCancel(ctx), ref)
+		}
+	}()
 	size, err := io.Copy(writer, r)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	labels := map[string]string{
 		"containerd.io/gc.root": time.Now().UTC().Format(time.RFC3339),
 	}
+	dgst := writer.Digest()
 	if err := writer.Commit(ctx, 0, "", content.WithLabels(labels)); err != nil {
-		return nil, err
+		if runtime.GOOS != "android" || !cerrdefs.IsAlreadyExists(err) {
+			return nil, false, err
+		}
+		if _, err := c.client.ContentStore().Update(ctx, content.Info{
+			Digest: dgst,
+			Labels: labels,
+		}, "labels.containerd.io/gc.root"); err != nil {
+			return nil, false, err
+		}
+		return &types.Descriptor{
+			MediaType: mediaType,
+			Digest:    dgst.String(),
+			Size:      size,
+		}, false, nil
 	}
+	committed = true
 	return &types.Descriptor{
 		MediaType: mediaType,
-		Digest:    writer.Digest().String(),
+		Digest:    dgst.String(),
 		Size:      size,
-	}, nil
+	}, true, nil
 }
 
 func (c *client) bundleDir(id string) string {

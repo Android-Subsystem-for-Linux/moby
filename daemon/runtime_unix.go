@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	runcoptions "github.com/containerd/containerd/api/types/runc/options"
@@ -65,17 +66,19 @@ func defaultV2ShimConfig(conf *config.Config, runtimePath string) *shimConfig {
 		},
 	}
 
-	var featuresStderr bytes.Buffer
-	featuresCmd := exec.Command(runtimePath, "features")
-	featuresCmd.Stderr = &featuresStderr
-	if featuresB, err := featuresCmd.Output(); err != nil {
-		log.G(context.TODO()).WithError(err).Warnf("Failed to run %v: %q", featuresCmd.Args, featuresStderr.String())
-	} else {
-		var features features.Features
-		if jsonErr := json.Unmarshal(featuresB, &features); jsonErr != nil {
-			log.G(context.TODO()).WithError(jsonErr).Warnf("Failed to unmarshal the output of %v as a JSON", featuresCmd.Args)
+	if runtime.GOOS != "android" {
+		var featuresStderr bytes.Buffer
+		featuresCmd := exec.Command(runtimePath, "features")
+		featuresCmd.Stderr = &featuresStderr
+		if featuresB, err := featuresCmd.Output(); err != nil {
+			log.G(context.TODO()).WithError(err).Warnf("Failed to run %v: %q", featuresCmd.Args, featuresStderr.String())
 		} else {
-			shim.Features = &features
+			var features features.Features
+			if jsonErr := json.Unmarshal(featuresB, &features); jsonErr != nil {
+				log.G(context.TODO()).WithError(jsonErr).Warnf("Failed to unmarshal the output of %v as a JSON", featuresCmd.Args)
+			} else {
+				shim.Features = &features
+			}
 		}
 	}
 
