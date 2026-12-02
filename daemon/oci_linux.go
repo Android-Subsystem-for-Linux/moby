@@ -1045,7 +1045,7 @@ func (daemon *Daemon) createSpec(ctx context.Context, daemonCfg *configStore, c 
 		WithApparmor(daemon, c),
 		WithSelinux(c),
 		WithOOMScore(&c.HostConfig.OomScoreAdj),
-		coci.WithAnnotations(c.HostConfig.Annotations),
+		withAnnotations(c),
 	)
 
 	if c.NoNewPrivileges {
