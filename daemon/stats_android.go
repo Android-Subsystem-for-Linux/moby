@@ -5,15 +5,24 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/sys/unix"
 )
 
-// getSystemCPUUsage returns the CPU time of the online CPUs since boot and
+var systemCPUUsageState struct {
+	mu      sync.Mutex
+	inited  bool
+	prevNs  int64
+	usageNs uint64
+}
+
+// getSystemCPUUsage returns the monotonic CPU time of the online CPUs and
 // their number. Apps cannot read /proc/stat on android. Its total counts
-// every tick of every online CPU, busy or idle, so the boot time clock times
-// the number of online CPUs advances the same way, and the CPU percentage
-// only uses the difference between two samples.
+// every tick of every online CPU, busy or idle, so integrating the boot time
+// elapsed between samples times the online CPU count advances monotonically
+// even when CPUs hotplug, and the CPU percentage only uses the difference
+// between two samples.
 func getSystemCPUUsage() (cpuUsage uint64, cpuNum uint32, _ error) {
 	online, err := os.ReadFile("/sys/devices/system/cpu/online")
 	if err != nil {
@@ -34,9 +43,24 @@ func getSystemCPUUsage() (cpuUsage uint64, cpuNum uint32, _ error) {
 		}
 		cpuNum += uint32(high - low + 1)
 	}
+
+	systemCPUUsageState.mu.Lock()
+	defer systemCPUUsageState.mu.Unlock()
+
 	var now unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
 		return 0, 0, err
 	}
-	return uint64(now.Nano()) * uint64(cpuNum), cpuNum, nil
+	nowNs := now.Nano()
+	if !systemCPUUsageState.inited {
+		systemCPUUsageState.inited = true
+		systemCPUUsageState.prevNs = nowNs
+		if nowNs > 0 {
+			systemCPUUsageState.usageNs = uint64(nowNs) * uint64(cpuNum)
+		}
+	} else if nowNs > systemCPUUsageState.prevNs {
+		systemCPUUsageState.usageNs += uint64(nowNs-systemCPUUsageState.prevNs) * uint64(cpuNum)
+		systemCPUUsageState.prevNs = nowNs
+	}
+	return systemCPUUsageState.usageNs, cpuNum, nil
 }

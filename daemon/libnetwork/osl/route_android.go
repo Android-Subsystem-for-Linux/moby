@@ -112,7 +112,11 @@ func (n *Namespace) programRoute(destination *net.IPNet, nextHop net.IP, add boo
 	}
 	dstName, ok := n.interfaceReaching(nextHop)
 	if !ok {
-		return fmt.Errorf("network sandbox %s: no interface has a subnet with %s", n.path, nextHop)
+		if add {
+			return fmt.Errorf("network sandbox %s: no interface has a subnet with %s", n.path, nextHop)
+		}
+		// The interface has been removed along with its routes.
+		return nil
 	}
 	if add {
 		return n.stack.AddRoute(destination, nextHop, dstName)

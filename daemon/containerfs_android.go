@@ -65,22 +65,22 @@ func (daemon *Daemon) containerBindMounts(ctx context.Context, ctr *container.Co
 	return mounts, cleanup, nil
 }
 
-func (daemon *Daemon) readContainerFileOptional(ctx context.Context, ctr *container.Container, rootfs []mount.Mount, path string) (io.Reader, error) {
+func (daemon *Daemon) readContainerFileOptional(ctx context.Context, ctr *container.Container, running bool, rootfs []mount.Mount, path string) ([]byte, error) {
 	fs, err := daemon.containerFS()
 	if err != nil {
 		return nil, err
 	}
-	data, err := fs.ReadFile(ctx, ctr.ID, ctr.State.Running, rootfs, path)
+	data, err := fs.ReadFile(ctx, ctr.ID, running, rootfs, path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return bytes.NewReader(data), nil
+	return data, nil
 }
 
-func (daemon *Daemon) getUserFromFS(ctx context.Context, ctr *container.Container, username string) (specs.User, error) {
+func (daemon *Daemon) getUserFromFS(ctx context.Context, ctr *container.Container, username string, running bool) (specs.User, error) {
 	var usr specs.User
 	rootfs, err := daemon.containerRootfsMounts(ctx, ctr)
 	if err != nil {
@@ -94,25 +94,18 @@ func (daemon *Daemon) getUserFromFS(ctx context.Context, ctr *container.Containe
 	if err != nil {
 		return usr, err
 	}
-	passwdReader, err := daemon.readContainerFileOptional(ctx, ctr, rootfs, passwdPath)
+	passwdBytes, err := daemon.readContainerFileOptional(ctx, ctr, running, rootfs, passwdPath)
 	if err != nil {
 		return usr, err
 	}
-	groupBytes, err := func() ([]byte, error) {
-		fs, err := daemon.containerFS()
-		if err != nil {
-			return nil, err
-		}
-		data, err := fs.ReadFile(ctx, ctr.ID, ctr.State.Running, rootfs, groupPath)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return data, err
-	}()
+	groupBytes, err := daemon.readContainerFileOptional(ctx, ctr, running, rootfs, groupPath)
 	if err != nil {
 		return usr, err
 	}
-	var groupReader io.Reader
+	var passwdReader, groupReader io.Reader
+	if passwdBytes != nil {
+		passwdReader = bytes.NewReader(passwdBytes)
+	}
 	if groupBytes != nil {
 		groupReader = bytes.NewReader(groupBytes)
 	}
