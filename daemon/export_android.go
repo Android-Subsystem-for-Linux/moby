@@ -21,7 +21,7 @@ func (daemon *Daemon) containerExport(ctx context.Context, ctr *container.Contai
 	if err != nil {
 		return err
 	}
-	if err := fs.ExportRootfs(ctx, ctr.ID, ctr.State.Running, rootfs, out); err != nil {
+	if err := fs.ExportRootfs(ctx, ctr.ID, ctr.State.IsRunning(), rootfs, out); err != nil {
 		if ctx.Err() != nil {
 			return errdefs.Cancelled(ctx.Err())
 		}

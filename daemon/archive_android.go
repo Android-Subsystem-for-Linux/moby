@@ -120,7 +120,7 @@ func (daemon *Daemon) containerExtractToDir(ctr *container.Container, path strin
 		AllowOverwriteDirWithFile: allowOverwriteDirWithFile,
 	}
 	if copyUIDGID && ctr.Config.User != "" {
-		usr, err := daemon.getUserFromFS(ctx, ctr, ctr.Config.User)
+		usr, err := daemon.getUserFromFS(ctx, ctr, ctr.Config.User, ctr.State.Running)
 		if err != nil {
 			return errdefs.InvalidParameter(err)
 		}

@@ -14,7 +14,8 @@ func (daemon *Daemon) withUser(c *container.Container) coci.SpecOpts {
 		if s.Process == nil {
 			s.Process = &specs.Process{}
 		}
-		usr, err := daemon.getUserFromFS(ctx, c, c.Config.User)
+		// createSpec is called by containerStart while holding c.Lock().
+		usr, err := daemon.getUserFromFS(ctx, c, c.Config.User, c.State.Running)
 		// Preserve fields already set on the process user, such as Umask.
 		s.Process.User.UID = usr.UID
 		s.Process.User.GID = usr.GID
@@ -24,9 +25,9 @@ func (daemon *Daemon) withUser(c *container.Container) coci.SpecOpts {
 }
 
 func (daemon *Daemon) execUser(ctx context.Context, ec *container.ExecConfig) (specs.User, error) {
-	return daemon.getUserFromFS(ctx, ec.Container, ec.User)
+	return daemon.getUserFromFS(ctx, ec.Container, ec.User, ec.Container.State.IsRunning())
 }
 
 func (daemon *Daemon) lookupContainerUser(ctx context.Context, c *container.Container, username string) (specs.User, error) {
-	return daemon.getUserFromFS(ctx, c, username)
+	return daemon.getUserFromFS(ctx, c, username, c.State.IsRunning())
 }
