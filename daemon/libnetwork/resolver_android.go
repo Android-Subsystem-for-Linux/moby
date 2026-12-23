@@ -18,8 +18,15 @@ import (
 // which the nameservers of the host's resolv.conf are reached, is the
 // embedder's network rather than the daemon process's.
 
-func dialInHost(proto, addr string) (net.Conn, error) {
-	return osl.Dial(proto, addr)
+func (r *Resolver) dialInHost(proto, addr string) (net.Conn, error) {
+	if _, ok := r.backend.(*Sandbox); !ok {
+		return osl.Dial(proto, addr)
+	}
+	ns, err := r.namespace()
+	if err != nil {
+		return nil, err
+	}
+	return ns.DialHost(proto, addr)
 }
 
 func (r *Resolver) setupNAT(context.Context) (retErr error) {

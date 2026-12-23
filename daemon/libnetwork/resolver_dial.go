@@ -5,7 +5,7 @@ package libnetwork
 import "net"
 
 // dialInHost connects to a DNS server from the host's network namespace.
-func dialInHost(proto, addr string) (net.Conn, error) {
+func (*Resolver) dialInHost(proto, addr string) (net.Conn, error) {
 	return net.DialTimeout(proto, addr, extIOTimeout)
 }
 

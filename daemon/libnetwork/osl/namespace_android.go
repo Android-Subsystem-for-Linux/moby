@@ -51,6 +51,9 @@ type NetworkNamespace interface {
 	Redirect(network string, from, to netip.AddrPort) error
 	// Dial connects to address from the namespace, as a process in it does.
 	Dial(network, address string) (net.Conn, error)
+	// DialHost connects to address from the embedder's network on behalf of
+	// this namespace so container-scoped routing and DNS bindings apply.
+	DialHost(network, address string) (net.Conn, error)
 	// Statistics returns the counters of the interface dstName.
 	Statistics(dstName string) (*types.InterfaceStatistics, error)
 }
@@ -176,6 +179,15 @@ func (n *Namespace) Dial(network, address string) (net.Conn, error) {
 		return nil, n.notImplemented("connecting to " + network + " " + address)
 	}
 	return n.stack.Dial(network, address)
+}
+
+// DialHost connects to address from the embedder's network on behalf of the
+// sandbox, falling back to the daemon-wide Dial if no task stack is attached.
+func (n *Namespace) DialHost(network, address string) (net.Conn, error) {
+	if n.stack == nil {
+		return Dial(network, address)
+	}
+	return n.stack.DialHost(network, address)
 }
 
 // Key returns the key of the sandbox.
